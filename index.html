@@ -415,6 +415,7 @@
     margin-top: 14px; font-size: 12px; color: #7A8AA6; font-weight: 700;
     padding: 8px 16px; border-radius: 18px; background: #F1F5FB;
   }
+  .sync-state { margin-top: 12px; font-size: 12px; font-weight: 800; color: #3A7BD5; min-height: 16px; }
   .code-chip {
     margin-top: 12px; display: inline-flex; align-items: center; gap: 8px;
     background: #FFF7E0; border: 1.5px dashed #F0C24B; color: #8A6D1B;
@@ -466,6 +467,7 @@
       <div class="evo-meta"><span id="evoExp">0</span></div>
     </div>
     <div class="start-btn" id="btnStart">⚡ 开始挑战</div>
+    <div class="sync-state" id="syncState">正在连接…</div>
     <div class="sync-link" id="btnSync">🧬 输入进化码 · 继承进度</div>
   </div>
 
@@ -538,7 +540,7 @@
   }
   function qText(q) {
     const show = (pos, v) => pos === q.blankPos ? '▢' : v;
-    return `${show('a', q.a)} ${q.op1} ${show('b', q.b)} ${q.op2} ${show('c', q.c)} = ${show('d', q.d)}`;
+    return `${show('a', q.a)} ${q.op1} ${show('b', q.b)} = ${show('c', q.c)}`;
   }
 
   function loadStats() {
@@ -551,6 +553,90 @@
   }
   function saveStats(st) {
     try { localStorage.setItem(STATS_KEY, JSON.stringify(st)); } catch (e) {}
+  }
+
+  /* ───── 云端进度同步（扫码即用，免注册）─────
+     云端计数器 = 总进度。本机经验 = 云端值 + 待上传题数。
+     答对 → 本机 +1 并上传；打开 / 回到前台 → 拉云端并合并。
+     云端连不上时进度照常记在本机，联网后自动补传。 */
+  const SYNC_NS = 'gangan-math-nhvqqienhmu7h8ig';
+  const SYNC_BASE = 'https://abacus.jasoncameron.dev/';
+  const SYNC_KEY = 'ganganSync_v1';
+  function loadSync() {
+    let s;
+    try { s = JSON.parse(localStorage.getItem(SYNC_KEY)) || null; } catch (e) { s = null; }
+    if (!s || typeof s !== 'object') s = {};
+    if (typeof s.pending !== 'number' || !(s.pending >= 0)) s.pending = 0;
+    return s;
+  }
+  function saveSync(s) { try { localStorage.setItem(SYNC_KEY, JSON.stringify(s)); } catch (e) {} }
+  function cloudGet(path) {
+    return fetch(SYNC_BASE + path + (path.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now(), { cache: 'no-store' })
+      .then(r => {
+        if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; throw e; }
+        return r.json();
+      });
+  }
+  let syncBusy = false, syncTimer = null, syncRetry = 0, syncLastHit = 0;
+  function syncState(text, bad) {
+    const el = document.getElementById('syncState');
+    if (el) { el.textContent = text; el.style.color = bad ? '#B07A1E' : '#3A7BD5'; }
+  }
+  function scheduleSync(delay, force) {
+    if (!force && syncTimer) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => { syncTimer = null; syncNow(); }, delay);
+  }
+  function queueHit() {
+    const s = loadSync(); s.pending += 1; saveSync(s);
+    syncState('正在上传进度…', false);
+    scheduleSync(0, true);
+  }
+  function applyCloud(cloud) {
+    const st = loadStats();
+    const s = loadSync();
+    const base = Math.max(300, cloud || 0);
+    // 本机比云端多出来、又没记进待上传的部分，视为还没上传
+    const extra = (st.exp || 300) - base - s.pending;
+    if (extra > 0) s.pending += extra;
+    const next = base + s.pending;
+    saveSync(s);
+    if (next !== st.exp) { st.exp = next; saveStats(st); renderEvo(); }
+  }
+  async function syncNow() {
+    if (syncBusy) return;
+    syncBusy = true;
+    const path = SYNC_NS + '/exp';
+    try {
+      let cloud;
+      try { cloud = (await cloudGet('get/' + path)).value; }
+      catch (e) {
+        // 云端计数器不存在（404）时用本机进度重建；网络错误原样抛出
+        if (e.status !== 404) throw e;
+        const st0 = loadStats();
+        let r;
+        try { r = await cloudGet('create/' + path + '?initializer=' + Math.max(300, st0.exp || 300)); }
+        catch (e2) { if (e2.status !== 409) throw e2; r = await cloudGet('get/' + path); }
+        const s0 = loadSync(); s0.pending = 0; saveSync(s0);
+        cloud = r.value;
+      }
+      if (typeof cloud !== 'number') throw new Error('bad cloud value');
+      applyCloud(cloud);
+      for (let n = 0; loadSync().pending > 0; n++) {
+        const wait = Math.max(0, 360 - (Date.now() - syncLastHit));
+        await new Promise(res => setTimeout(res, wait));
+        syncLastHit = Date.now();
+        await cloudGet('hit/' + path);
+        const s = loadSync(); s.pending = Math.max(0, s.pending - 1); saveSync(s);
+        if (n % 10 === 9) applyCloud((await cloudGet('get/' + path)).value);
+      }
+      syncRetry = 0;
+      syncState('已同步 · 换台设备接着做', false);
+    } catch (e) {
+      syncState('连不上云端 · 进度先记在本机', true);
+      syncRetry = Math.min(syncRetry + 1, 5);
+      scheduleSync(2000 * Math.pow(2, syncRetry), true);
+    } finally { syncBusy = false; }
   }
 
   /* ───── 屏幕切换 ───── */
@@ -596,7 +682,7 @@
 
   /* ───── 状态 ───── */
   let state = {
-    a: 0, op1: '+', b: 0, op2: '+', c: 0, d: 0,
+    a: 0, op1: '+', b: 0, c: 0,
     blankPos: '', answer: 0, typed: null, locked: false,
     okCount: 0, start: 0, startExp: 0,
     used: new Set(), lastKey: ''
@@ -655,31 +741,28 @@
 
   /* ───── 出题 ───── */
   function newQuestion() {
-    // 20 以内加减法三连：A op1 B op2 C = D
-    // 每一步的中间结果和最终结果都保持在 1~20，不出现负数
+    // 20 以内两数加减法：A op B = C
+    // A、B、C 都在 1~20，减法不出现负数或 0
     let fallback = null;
     for (let t = 0; t < 500; t++) {
-      const op1 = Math.random() < 0.55 ? '+' : '-';
-      const op2 = Math.random() < 0.55 ? '+' : '-';
-      let a, b, mid, c, d;
-      if (op1 === '+') { a = randInt(1, 19); b = randInt(1, 20 - a); mid = a + b; }
-      else { a = randInt(2, 20); b = randInt(1, a - 1); mid = a - b; }
-      if (op2 === '+') { c = randInt(1, 20 - mid); d = mid + c; }
-      else { if (mid < 2) continue; c = randInt(1, mid - 1); d = mid - c; }
-      if (d < 1 || d > 20) continue;
+      const op = Math.random() < 0.55 ? '+' : '-';
+      let a, b, c;
+      if (op === '+') { a = randInt(1, 19); b = randInt(1, 20 - a); c = a + b; }
+      else { a = randInt(2, 20); b = randInt(1, a - 1); c = a - b; }
+      if (c < 1 || c > 20) continue;
 
-      // 四个位置都有可能是空格
-      const blankPos = ['a','b','c','d'][randInt(0, 3)];
-      const vals = { a, b, c, d };
-      const q = { a, op1, b, op2, c, d, blankPos, answer: vals[blankPos] };
-      const key = `${a}${op1}${b}${op2}${c}@${blankPos}`;
+      // 三个位置都有可能是空格
+      const blankPos = ['a','b','c'][randInt(0, 2)];
+      const vals = { a, b, c };
+      const q = { a, op1: op, b, c, blankPos, answer: vals[blankPos] };
+      const key = `${a}${op}${b}@${blankPos}`;
       if (state.used.has(key) || key === state.lastKey) { fallback = fallback || { q, key }; continue; }
       state.used.add(key);
       state.lastKey = key;
       return q;
     }
     if (fallback) return fallback.q;
-    return { a: 2, op1: '+', b: 3, op2: '+', c: 4, d: 9, blankPos: 'd', answer: 9 };
+    return { a: 7, op1: '+', b: 5, c: 12, blankPos: 'c', answer: 12 };
   }
 
   function renderQuestion() {
@@ -691,10 +774,8 @@
       cell('a', s.a) +
       `<span class="op">${s.op1}</span>` +
       cell('b', s.b) +
-      `<span class="op">${s.op2}</span>` +
-      cell('c', s.c) +
       `<span class="op">=</span>` +
-      cell('d', s.d);
+      cell('c', s.c);
   }
 
   function updateBar() {
@@ -707,7 +788,7 @@
   function makeQuestion(q) {
     const s = state;
     Object.assign(s, {
-      a: q.a, op1: q.op1, b: q.b, op2: q.op2, c: q.c, d: q.d,
+      a: q.a, op1: q.op1, b: q.b, c: q.c,
       blankPos: q.blankPos, answer: q.answer, typed: null, locked: false
     });
     renderQuestion();
@@ -742,6 +823,7 @@
       const expBefore = exSt.exp || 0;
       exSt.exp = expBefore + 1;
       saveStats(exSt);
+      queueHit();
       checkEvolve(expBefore, exSt.exp);
       renderEvo();
       fEl.textContent = ['太棒了！🎉','真聪明！⭐','答对啦！👍','厉害！🌟','稳住！💪'][randInt(0,4)];
@@ -1018,17 +1100,28 @@
       syncMsg.textContent = '这台设备已经 ' + (st.exp || 0) + ' 题啦，不用继承～';
       return;
     }
+    const before = st.exp || 0;
     st.exp = exp;
     saveStats(st);
+    const sy = loadSync(); sy.pending += exp - before; saveSync(sy);
     renderEvo();
     closeSync();
     showToast('继承成功！现在累计答对 ' + exp + ' 题');
+    scheduleSync(0, true);
   }
   document.getElementById('syncOk').onclick = doImport;
 
   /* ───── 启动 ───── */
   refreshHome();
   showScreen('home');
+
+  /* ───── 云同步：打开、回到前台、网络恢复时自动对齐；前台每 20 秒对齐一次 ───── */
+  document.getElementById('syncState').addEventListener('click', () => scheduleSync(0, true));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleSync(0, true); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) scheduleSync(0, true); });
+  window.addEventListener('online', () => scheduleSync(0, true));
+  setInterval(() => { if (!document.hidden) scheduleSync(0, false); }, 20000);
+  scheduleSync(0, true);
 </script>
 </body>
 </html>
