@@ -118,6 +118,28 @@
     animation: pulse 1.8s ease-in-out infinite;
   }
   .start-btn:active { transform: scale(0.98); animation: none; }
+  .mode-wrap { width: 100%; max-width: 860px; margin-top: clamp(16px, 3vw, 26px); }
+  .mode-label { font-size: clamp(12px, 2.6vw, 15px); color: #7A8AA6; font-weight: 800; text-align: center; margin-bottom: 10px; }
+  .mode-btns { display: flex; gap: 12px; }
+  .mode-btn {
+    flex: 1; padding: clamp(14px, 2.6vw, 20px) 6px; border-radius: 24px;
+    font-size: clamp(15px, 3.6vw, 23px); font-weight: 800; text-align: center;
+    cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  .mode-btn.calc { background: linear-gradient(135deg, #FF9B4A, #FF7A3D); color: #fff; box-shadow: 0 8px 18px rgba(255,138,61,.35); }
+  .mode-btn.queue { background: linear-gradient(135deg, #6FC8F5, #2E7BFF); color: #fff; box-shadow: 0 8px 18px rgba(46,123,255,.32); }
+  .mode-btn:active { transform: scale(.97); animation: none; }
+  .mode-sub { display: block; margin-top: 6px; font-size: clamp(11px, 2.2vw, 14px); font-weight: 700; opacity: .92; }
+  .question.story { display: block; text-align: center; }
+  .story-text {
+    font-size: clamp(16px, 3.6vw, 23px); font-weight: 800; line-height: 1.65;
+    color: #23324A; text-align: center; padding: 2px 4px;
+  }
+  .story-text .blank-box {
+    width: clamp(32px, 7vw, 52px); height: clamp(38px, 8vw, 58px);
+    font-size: clamp(18px, 4vw, 26px); border-width: 2px; border-radius: 10px;
+    display: inline-flex; vertical-align: middle; margin: 0 2px;
+  }
   @keyframes pulse {
     0%,100% { transform: scale(1); }
     50% { transform: scale(1.03); }
@@ -466,7 +488,13 @@
       <div class="evo-bar"><div class="evo-bar-fill" id="evoFill" style="width:0%"></div></div>
       <div class="evo-meta"><span id="evoExp">0</span></div>
     </div>
-    <div class="start-btn" id="btnStart">⚡ 开始挑战</div>
+    <div class="mode-wrap">
+      <div class="mode-label">选一个练习开始吧</div>
+      <div class="mode-btns">
+        <div class="mode-btn calc" id="btnCalc">🧮 计算练习<span class="mode-sub">30 题 · 20以内加减法</span></div>
+        <div class="mode-btn queue" id="btnQueue">🚶 排队问题<span class="mode-sub">5 题 · 一年级应用题</span></div>
+      </div>
+    </div>
     <div class="sync-state" id="syncState">正在连接…</div>
     <div class="sync-link" id="btnSync">🧬 输入进化码 · 继承进度</div>
   </div>
@@ -539,6 +567,7 @@
     return m > 0 ? `${m}分${ss}秒` : `${ss}秒`;
   }
   function qText(q) {
+    if (q.kind === 'story') return `${q.storyPre || ''}▢${q.storyPost || ''}`;
     const show = (pos, v) => pos === q.blankPos ? '▢' : v;
     return `${show('a', q.a)} ${q.op1} ${show('b', q.b)} = ${show('c', q.c)}`;
   }
@@ -682,10 +711,12 @@
 
   /* ───── 状态 ───── */
   let state = {
+    mode: 'calc', setSize: SET_SIZE,
     a: 0, op1: '+', b: 0, c: 0,
+    storyPre: '', storyPost: '', kind: 'calc',
     blankPos: '', answer: 0, typed: null, locked: false,
     okCount: 0, start: 0, startExp: 0,
-    used: new Set(), lastKey: ''
+    used: new Set(), lastKey: '', queueOrder: [], qIndex: 0
   };
   const card = document.getElementById('card');
   const qEl = document.getElementById('question');
@@ -739,8 +770,9 @@
     home.style.setProperty('--c2', t.grad[1]);
   }
 
-  /* ───── 出题 ───── */
+  /* ───── 出题：计算练习 + 排队问题 ───── */
   function newQuestion() {
+    if (state.mode === 'queue') return newStoryQuestion();
     // 20 以内两数加减法：A op B = C
     // A、B、C 都在 1~20，减法不出现负数或 0
     let fallback = null;
@@ -765,9 +797,127 @@
     return { a: 7, op1: '+', b: 5, c: 12, blankPos: 'c', answer: 12 };
   }
 
+  /* 排队问题：参照一年级（上）排队问题专项，五类题型各出一题 */
+  const KID_NAMES = ['小明','小红','小华','小杰','小西','小北','小丽','小亮','小刚','小美'];
+  const ANIMAL_NAMES = ['小兔','小猴','小熊','小鹿','小狗','小松鼠'];
+  const pickKid = () => KID_NAMES[randInt(0, KID_NAMES.length - 1)];
+  const pickAnimal = () => ANIMAL_NAMES[randInt(0, ANIMAL_NAMES.length - 1)];
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = randInt(0, i);
+      const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
+  const STORY_MAKERS = [
+    // 1. 前有几、后有几 → 两数相加再加 1（自己）
+    function () {
+      const animal = Math.random() < 0.3;
+      const lr = Math.random() < 0.5;
+      const d1 = lr ? '左' : '前', d2 = lr ? '右' : '后';
+      const name = animal ? pickAnimal() : pickKid();
+      const a = randInt(1, 9), b = randInt(1, Math.min(9, 19 - a));
+      return {
+        kind: 'story',
+        storyPre: animal
+          ? `小动物排队，${name}${d1}面有 ${a} 只，${d2}面有 ${b} 只。一共有（`
+          : `${name}${d1}面有 ${a} 人，${d2}面有 ${b} 人。一共有（`,
+        storyPost: animal ? `）只小动物。` : `）人。`,
+        answer: a + b + 1,
+        key: `q1|${d1}|${a}|${b}|${animal}`
+      };
+    },
+    // 2. 前第几、后第几 → 两数相加再减 1（自己算了两次）
+    function () {
+      const lr = Math.random() < 0.5;
+      const d1 = lr ? '左' : '前', d2 = lr ? '右' : '后';
+      const name = pickKid();
+      const a = randInt(2, 10), b = randInt(2, Math.min(10, 21 - a));
+      return {
+        kind: 'story',
+        storyPre: `从${d1}面数${name}排第 ${a}，从${d2}面数排第 ${b}。一共有（`,
+        storyPost: `）人。`,
+        answer: a + b - 1,
+        key: `q2|${d1}|${a}|${b}`
+      };
+    },
+    // 3. 前第几 + 后面还有几人 → 两数相加就可以
+    function () {
+      const lr = Math.random() < 0.5;
+      const d1 = lr ? '左' : '前', d2 = lr ? '右' : '后';
+      const name = pickKid();
+      const a = randInt(2, 10), b = randInt(1, 20 - a);
+      return {
+        kind: 'story',
+        storyPre: `从${d1}面数${name}排第 ${a}，${d2}面还有 ${b} 人。一共有（`,
+        storyPost: `）人。`,
+        answer: a + b,
+        key: `q3|${d1}|${a}|${b}`
+      };
+    },
+    // 4. 总共几人 + 从前面排第几 → 从后面数排第几
+    function () {
+      const lr = Math.random() < 0.5;
+      const d1 = lr ? '左' : '前', d2 = lr ? '右' : '后';
+      const animal = Math.random() < 0.35;
+      const name = animal ? pickAnimal() : pickKid();
+      const n = randInt(6, 20), a = randInt(2, n - 1);
+      return {
+        kind: 'story',
+        storyPre: animal
+          ? `一排有 ${n} 只小动物，从${d1}面数${name}排第 ${a}。从${d2}面数排第（`
+          : `一排有 ${n} 人，从${d1}面数${name}排第 ${a}。从${d2}面数排第（`,
+        storyPost: animal ? `）只。` : `）个。`,
+        answer: n - a + 1,
+        key: `q4|${n}|${a}|${d1}|${animal}`
+      };
+    },
+    // 5. 两个人分别排第几 → 求中间有几人：大数减小数再减 1
+    function () {
+      const animal = Math.random() < 0.35;
+      let n1 = animal ? pickAnimal() : pickKid();
+      let n2 = animal ? pickAnimal() : pickKid();
+      while (n2 === n1) n2 = animal ? pickAnimal() : pickKid();
+      const a = randInt(1, 16), b = randInt(a + 2, 20);
+      return {
+        kind: 'story',
+        storyPre: `排队时，${n1}排第 ${a}，${n2}排第 ${b}。${animal ? '它们' : '他们'}之间有（`,
+        storyPost: animal ? `）只小动物。` : `）人。`,
+        answer: b - a - 1,
+        key: `q5|${a}|${b}|${n1}|${n2}`
+      };
+    }
+  ];
+
+  function newStoryQuestion() {
+    const s = state;
+    if (!s.queueOrder.length) s.queueOrder = shuffle([0, 1, 2, 3, 4]);
+    const maker = STORY_MAKERS[s.queueOrder[s.qIndex % STORY_MAKERS.length]];
+    s.qIndex++;
+    let fallback = null;
+    for (let t = 0; t < 300; t++) {
+      const q = maker();
+      if (q.answer < 1 || q.answer > 20) continue;
+      if (s.used.has(q.key) || q.key === s.lastKey) { fallback = fallback || q; continue; }
+      s.used.add(q.key);
+      s.lastKey = q.key;
+      return q;
+    }
+    if (fallback) return fallback;
+    return { kind: 'story', storyPre: '小明前面有 3 人，后面有 4 人。一共有（', storyPost: '）人。', answer: 8 };
+  }
+
   function renderQuestion() {
     const s = state;
     const blankHtml = `<span class="blank-box" id="blankBox">${s.typed === null ? '' : s.typed}</span>`;
+    if (s.kind === 'story') {
+      qEl.className = 'question story';
+      qEl.innerHTML = `<div class="story-text">${s.storyPre}${blankHtml}${s.storyPost}</div>`;
+      return;
+    }
+    qEl.className = 'question';
     const num = v => `<span>${v}</span>`;
     const cell = (pos, v) => pos === s.blankPos ? blankHtml : num(v);
     qEl.innerHTML =
@@ -779,17 +929,19 @@
   }
 
   function updateBar() {
-    const remain = Math.max(SET_SIZE - state.okCount, 0);
+    const remain = Math.max(state.setSize - state.okCount, 0);
     document.getElementById('remainNum').textContent = remain;
     document.getElementById('okCount').textContent = state.okCount;
-    document.getElementById('barFill').style.width = (state.okCount / SET_SIZE * 100) + '%';
+    document.getElementById('barFill').style.width = (state.okCount / state.setSize * 100) + '%';
   }
 
   function makeQuestion(q) {
     const s = state;
     Object.assign(s, {
-      a: q.a, op1: q.op1, b: q.b, c: q.c,
-      blankPos: q.blankPos, answer: q.answer, typed: null, locked: false
+      kind: q.kind || 'calc',
+      a: q.a || 0, op1: q.op1 || '+', b: q.b || 0, c: q.c || 0,
+      storyPre: q.storyPre || '', storyPost: q.storyPost || '',
+      blankPos: q.blankPos || '', answer: q.answer, typed: null, locked: false
     });
     renderQuestion();
     fEl.textContent = '';
@@ -835,7 +987,7 @@
       confirmBtn.textContent = '下一题 ▶';
       confirmBtn.classList.add('next');
       document.querySelectorAll('.key').forEach(k => k.classList.add('disabled'));
-      if (s.okCount >= SET_SIZE) setTimeout(showWin, 650);
+      if (s.okCount >= state.setSize) setTimeout(showWin, 650);
     } else {
       // 挑战失败
       card.className = 'card wrong shake';
@@ -931,7 +1083,7 @@
         <div class="rbtn ghost" id="btnHome">回首页</div>
       </div>`;
     showScreen('fail');
-    document.getElementById('btnRetry').onclick = () => startChallenge();
+    document.getElementById('btnRetry').onclick = () => startChallenge(state.mode);
     document.getElementById('btnHome').onclick = goHome;
   }
 
@@ -964,7 +1116,7 @@
     const st = loadStats();
     st.tries++;
     st.wins++;
-    st.best = SET_SIZE;
+    st.best = state.setSize;
     saveStats(st);
 
     const dur = Date.now() - state.start;
@@ -1008,7 +1160,7 @@
         </div>
       </div>`;
     showScreen('win');
-    document.getElementById('btnAgain').onclick = () => startChallenge();
+    document.getElementById('btnAgain').onclick = () => startChallenge(state.mode);
     document.getElementById('btnHome2').onclick = goHome;
     document.getElementById('btnCopyCode').onclick = () => copyCode(evoCode(evo.exp));
   }
@@ -1044,10 +1196,14 @@
   }
 
   /* ───── 流程 ───── */
-  function startChallenge() {
+  function startChallenge(mode) {
+    state.mode = mode === 'queue' ? 'queue' : 'calc';
+    state.setSize = state.mode === 'queue' ? 5 : SET_SIZE;
     state.okCount = 0;
     state.used = new Set();
     state.lastKey = '';
+    state.queueOrder = shuffle([0, 1, 2, 3, 4]);
+    state.qIndex = 0;
     state.startExp = loadStats().exp || 0;
     renderEvo();
     showScreen('game');
@@ -1065,10 +1221,16 @@
     if (confirm('要放弃这次挑战吗？')) { stopTimer(); goHome(); }
   };
 
-  /* ───── 首页开始按钮 ───── */
-  const btnStart = document.getElementById('btnStart');
-  btnStart.addEventListener('click', startChallenge);
-  btnStart.addEventListener('touchend', (e) => { e.preventDefault(); startChallenge(); }, { passive: false });
+  /* ───── 首页两个入口 ───── */
+  const btnCalc = document.getElementById('btnCalc');
+  const btnQueue = document.getElementById('btnQueue');
+  function bindStart(el, mode) {
+    if (!el) return;
+    el.addEventListener('click', () => startChallenge(mode));
+    el.addEventListener('touchend', (e) => { e.preventDefault(); startChallenge(mode); }, { passive: false });
+  }
+  bindStart(btnCalc, 'calc');
+  bindStart(btnQueue, 'queue');
 
   /* ───── 进化码继承弹层 ───── */
   const syncMask = document.getElementById('syncMask');
