@@ -179,6 +179,16 @@
   .diagram .p.me, .diagram .p.me i { color: #FF4E3A; }
   .diagram .p.other, .diagram .p.other i { color: #2E7BFF; }
   .tip-line { margin-top: 6px; color: #E23C3C; font-weight: 800; font-size: clamp(13px, 2.9vw, 19px); text-align: center; line-height: 1.5; }
+  /* 口诀 ↔ 题目 对照：口诀关键词和题目已知条件同色 + 下划线 */
+  .kv-box { background: #FFFDF7; border: 2px solid #FFE3B0; border-radius: 14px; padding: 10px 12px; margin-top: 4px; }
+  .kv-tip { color: #E23C3C; font-weight: 900; font-size: clamp(14px, 3.1vw, 20px); line-height: 1.7; text-align: center; }
+  .kv-label { display: block; color: #7A8AA6; font-size: clamp(11px, 2.4vw, 14px); font-weight: 700; margin: 8px 0 2px; }
+  .kv-q { font-size: clamp(14px, 3vw, 19px); font-weight: 700; color: #3A4A66; line-height: 1.9; }
+  .hl-r, .hl-b, .hl-g, .hl-o { font-weight: 900; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 3px; }
+  .hl-r { color: #FF4E3A; }
+  .hl-b { color: #2E7BFF; }
+  .hl-g { color: #12A150; }
+  .hl-o { color: #FF8A3D; }
   .mini-solve { margin-top: 6px; font-size: clamp(12px, 2.6vw, 17px); font-weight: 700; color: #3A7BD5; text-align: center; line-height: 1.5; }
   @keyframes pulse {
     0%,100% { transform: scale(1); }
@@ -857,6 +867,12 @@
   const DOT_ME = name => `<span class="p me">▲<i>${name}</i></span>`;
   const DOT_OTHER = name => `<span class="p other">△<i>${name}</i></span>`;
   const DIAGRAM = inner => `<div class="diagram">${inner}</div>`;
+  // 口诀关键词 / 题目已知条件：同色 + 下划线，方便孩子一一对应
+  const HL = (cls, s) => `<span class="hl-${cls}">${s}</span>`;
+  const KV = (tipHtml, storyHtml) =>
+    `<div class="kv-box"><div class="kv-tip">★ ${tipHtml}</div>` +
+    `<span class="kv-label">题目里对应的数（同颜色、画了横线）：</span>` +
+    `<div class="kv-q">${storyHtml}</div></div>`;
 
   const STORY_MAKERS = [
     // 1. 前有几、后有几 → 两数相加再加 1（自己）
@@ -877,6 +893,11 @@
         formula: `${a}+${b}+1=${a + b + 1}`,
         formulaHtml: C('r', a) + '+' + C('b', b) + '+' + C('g', '1') + '=' + C('g', a + b + 1),
         tip: `${d1}有几，${d2}有几，两数相加加自己`,
+        kvHtml: KV(
+          `${HL('r', `${d1}面有 ${a}`)}，${HL('b', `${d2}面有 ${b}`)}，${HL('g', '再加自己 1')}`,
+          (animal
+            ? `小动物排队，${name}${d1}面有 ${HL('r', a)} 只，${d2}面有 ${HL('b', b)} 只。一共有（${HL('g', a + b + 1)}）只。`
+            : `${name}${d1}面有 ${HL('r', a)} 人，${d2}面有 ${HL('b', b)} 人。一共有（${HL('g', a + b + 1)}）人。`)),
         key: `q1|${d1}|${a}|${b}|${animal}`
       };
     },
@@ -895,6 +916,9 @@
         formula: `${a}+${b}-1=${a + b - 1}`,
         formulaHtml: C('r', a) + '+' + C('b', b) + '-' + C('g', '1') + '=' + C('g', a + b - 1),
         tip: `${d1}第几，${d2}第几，两数相加减自己`,
+        kvHtml: KV(
+          `${HL('r', `${d1}面第 ${a}`)}，${HL('b', `${d2}面第 ${b}`)}，${HL('g', '自己算了两次，减 1')}`,
+          `从${d1}面数${name}排第 ${HL('r', a)}，从${d2}面数排第 ${HL('b', b)}。一共有（${HL('g', a + b - 1)}）人。`),
         key: `q2|${d1}|${a}|${b}`
       };
     },
@@ -913,6 +937,9 @@
         formula: `${a}+${b}=${a + b}`,
         formulaHtml: C('r', a) + '+' + C('b', b) + '=' + C('g', a + b),
         tip: `${d1}第几，${d2}有几，两数相加就可以`,
+        kvHtml: KV(
+          `${HL('r', `${d1}面第 ${a}`)}，${HL('b', `${d2}面有 ${b}`)}，${HL('g', '直接相加')}`,
+          `从${d1}面数${name}排第 ${HL('r', a)}，${d2}面还有 ${HL('b', b)} 人。一共有（${HL('g', a + b)}）人。`),
         key: `q3|${d1}|${a}|${b}`
       };
     },
@@ -934,6 +961,11 @@
         formula: `${n}-${a}+1=${n - a + 1}`,
         formulaHtml: C('r', n) + '-' + C('b', a) + '+' + C('g', '1') + '=' + C('g', n - a + 1),
         tip: `总数减${d1}第几，再加自己就是${d2}几`,
+        kvHtml: KV(
+          `${HL('r', `总数 ${n}`)} 减 ${HL('b', `${d1}面第 ${a}`)}，再加 ${HL('g', '自己 1')}，就是 ${HL('o', `${d2}面第 ${n - a + 1}`)}`,
+          (animal
+            ? `一排有 ${HL('r', n)} 只小动物，从${d1}面数${name}排第 ${HL('b', a)}。从${d2}面数排第（${HL('o', n - a + 1)}）只。`
+            : `一排有 ${HL('r', n)} 人，从${d1}面数${name}排第 ${HL('b', a)}。从${d2}面数排第（${HL('o', n - a + 1)}）个。`)),
         key: `q4|${n}|${a}|${d1}|${animal}`
       };
     },
@@ -953,6 +985,9 @@
         formula: `${b}-${a}-1=${b - a - 1}`,
         formulaHtml: C('r', b) + '-' + C('b', a) + '-' + C('g', '1') + '=' + C('g', b - a - 1),
         tip: `求之间，大数减小数，再减 1`,
+        kvHtml: KV(
+          `${HL('r', `大数 ${b}`)} 减 ${HL('b', `小数 ${a}`)}，再 ${HL('g', '减 1')}，就是中间 ${HL('o', b - a - 1)} 人`,
+          `排队时，${n1}排第 ${HL('b', a)}，${n2}排第 ${HL('r', b)}。${animal ? '它们' : '他们'}之间有（${HL('o', b - a - 1)}）${animal ? '只' : '人'}。`),
         key: `q5|${a}|${b}|${n1}|${n2}`
       };
     }
@@ -977,7 +1012,10 @@
       kind: 'story', storyPre: '小明前面有 3 人，后面有 4 人。一共有（', storyPost: '）人。', answer: 8,
       diagram: DIAGRAM(DOTS(3) + DOT_ME('小明') + DOTS(4)),
       formula: '3+4+1=8', formulaHtml: C('r', 3) + '+' + C('b', 4) + '+' + C('g', '1') + '=' + C('g', 8),
-      tip: '前有几，后有几，两数相加加自己'
+      tip: '前有几，后有几，两数相加加自己',
+      kvHtml: KV(
+        `${HL('r', '前面有 3')}，${HL('b', '后面有 4')}，${HL('g', '再加自己 1')}`,
+        `小明前面有 ${HL('r', 3)} 人，后面有 ${HL('b', 4)} 人。一共有（${HL('g', 8)}）人。`)
     };
   }
 
@@ -1135,7 +1173,7 @@
     return [
       { note: '画图看一看（○ 是别人，▲ 是主角）', eq: s.diagram || '' },
       { note: '列式算一算', eq: `<div class="step-eq">${s.formulaHtml || s.formula || ''}</div>` },
-      { note: '记住小口诀', eq: `<div class="tip-line">★ ${s.tip || ''}</div>` }
+      { note: '看口诀，对照题目找数字', eq: s.kvHtml || `<div class="tip-line">★ ${s.tip || ''}</div>` }
     ];
   }
 
