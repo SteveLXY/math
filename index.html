@@ -140,6 +140,45 @@
     font-size: clamp(18px, 4vw, 26px); border-width: 2px; border-radius: 10px;
     display: inline-flex; vertical-align: middle; margin: 0 2px;
   }
+  /* ── 分步订正讲解：像解答题一样，一步一步 + 标颜色 + 箭头 ── */
+  .solve-box {
+    width: 100%; max-width: 860px; margin-top: 14px; background: #fff; border-radius: 20px;
+    padding: clamp(12px, 2.4vw, 20px); box-shadow: 0 8px 22px rgba(43,74,125,0.09); text-align: left;
+  }
+  .solve-title { font-size: clamp(14px, 3vw, 20px); font-weight: 800; color: #2B4A7D; text-align: center; margin-bottom: 8px; }
+  .solve-step { display: flex; align-items: flex-start; gap: 10px; padding: 9px 6px; border-bottom: 1px dashed #E7EEF9; }
+  .solve-step:last-child { border-bottom: 0; }
+  .step-no {
+    flex: 0 0 auto; width: clamp(24px, 5vw, 32px); height: clamp(24px, 5vw, 32px); border-radius: 50%;
+    background: #EAF2FF; color: #3A7BD5; font-size: clamp(12px, 2.6vw, 16px); font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .step-body { flex: 1; min-width: 0; }
+  .step-note { font-size: clamp(12px, 2.6vw, 16px); color: #7A8AA6; font-weight: 700; margin-bottom: 4px; line-height: 1.5; }
+  .step-eq { font-size: clamp(18px, 4.2vw, 28px); font-weight: 900; color: #23324A; line-height: 1.6; word-break: break-word; }
+  .step-eq .r { color: #FF4E3A; }
+  .step-eq .b { color: #2E7BFF; }
+  .step-eq .g { color: #12A150; }
+  .step-eq .o { color: #FF8A3D; }
+  .step-eq .blank { color: #FF4E3A; border-bottom: 3px dashed #FFB066; padding: 0 5px; }
+  .step-eq .arrow { color: #FF4E3A; margin: 0 6px; }
+  .swap-line { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  .swap-arrow { color: #FF4E3A; font-size: clamp(24px, 6vw, 38px); font-weight: 900; line-height: 1; }
+  .swap-note { font-size: clamp(12px, 2.7vw, 17px); color: #FF4E3A; font-weight: 800; }
+  .diagram {
+    display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 2px;
+    font-size: clamp(16px, 3.6vw, 24px); line-height: 1.5; color: #3A4A66; font-weight: 800;
+    padding: 4px 0 28px; margin: 2px 0;
+  }
+  .diagram .p { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 1.1em; }
+  .diagram .p i {
+    position: absolute; top: 100%; left: 50%; transform: translateX(-50%); font-style: normal;
+    white-space: nowrap; font-size: clamp(10px, 2.2vw, 14px); font-weight: 800;
+  }
+  .diagram .p.me, .diagram .p.me i { color: #FF4E3A; }
+  .diagram .p.other, .diagram .p.other i { color: #2E7BFF; }
+  .tip-line { margin-top: 6px; color: #E23C3C; font-weight: 800; font-size: clamp(13px, 2.9vw, 19px); text-align: center; line-height: 1.5; }
+  .mini-solve { margin-top: 6px; font-size: clamp(12px, 2.6vw, 17px); font-weight: 700; color: #3A7BD5; text-align: center; line-height: 1.5; }
   @keyframes pulse {
     0%,100% { transform: scale(1); }
     50% { transform: scale(1.03); }
@@ -811,6 +850,13 @@
     return a;
   }
 
+  /* 画图 / 列式 / 口诀的彩色小工具（照一年级排队问题专项训练的讲法） */
+  const C = (cls, s) => `<span class="${cls}">${s}</span>`;
+  const DOTS = n => '<span class="p">○</span>'.repeat(Math.max(0, n));
+  const DOT_ME = name => `<span class="p me">▲<i>${name}</i></span>`;
+  const DOT_OTHER = name => `<span class="p other">△<i>${name}</i></span>`;
+  const DIAGRAM = inner => `<div class="diagram">${inner}</div>`;
+
   const STORY_MAKERS = [
     // 1. 前有几、后有几 → 两数相加再加 1（自己）
     function () {
@@ -826,6 +872,10 @@
           : `${name}${d1}面有 ${a} 人，${d2}面有 ${b} 人。一共有（`,
         storyPost: animal ? `）只小动物。` : `）人。`,
         answer: a + b + 1,
+        diagram: DIAGRAM(DOTS(a) + DOT_ME(name) + DOTS(b)),
+        formula: `${a}+${b}+1=${a + b + 1}`,
+        formulaHtml: C('r', a) + '+' + C('b', b) + '+' + C('g', '1') + '=' + C('g', a + b + 1),
+        tip: `${d1}有几，${d2}有几，两数相加加自己`,
         key: `q1|${d1}|${a}|${b}|${animal}`
       };
     },
@@ -840,6 +890,10 @@
         storyPre: `从${d1}面数${name}排第 ${a}，从${d2}面数排第 ${b}。一共有（`,
         storyPost: `）人。`,
         answer: a + b - 1,
+        diagram: DIAGRAM(DOTS(a - 1) + DOT_ME(name) + DOTS(b - 1)),
+        formula: `${a}+${b}-1=${a + b - 1}`,
+        formulaHtml: C('r', a) + '+' + C('b', b) + '-' + C('g', '1') + '=' + C('g', a + b - 1),
+        tip: `${d1}第几，${d2}第几，两数相加减自己`,
         key: `q2|${d1}|${a}|${b}`
       };
     },
@@ -854,6 +908,10 @@
         storyPre: `从${d1}面数${name}排第 ${a}，${d2}面还有 ${b} 人。一共有（`,
         storyPost: `）人。`,
         answer: a + b,
+        diagram: DIAGRAM(DOTS(a - 1) + DOT_ME(name) + DOTS(b)),
+        formula: `${a}+${b}=${a + b}`,
+        formulaHtml: C('r', a) + '+' + C('b', b) + '=' + C('g', a + b),
+        tip: `${d1}第几，${d2}有几，两数相加就可以`,
         key: `q3|${d1}|${a}|${b}`
       };
     },
@@ -871,6 +929,10 @@
           : `一排有 ${n} 人，从${d1}面数${name}排第 ${a}。从${d2}面数排第（`,
         storyPost: animal ? `）只。` : `）个。`,
         answer: n - a + 1,
+        diagram: DIAGRAM(DOTS(a - 1) + DOT_ME(name) + DOTS(n - a)),
+        formula: `${n}-${a}+1=${n - a + 1}`,
+        formulaHtml: C('r', n) + '-' + C('b', a) + '+' + C('g', '1') + '=' + C('g', n - a + 1),
+        tip: `总数减${d1}第几，再加自己就是${d2}几`,
         key: `q4|${n}|${a}|${d1}|${animal}`
       };
     },
@@ -886,6 +948,10 @@
         storyPre: `排队时，${n1}排第 ${a}，${n2}排第 ${b}。${animal ? '它们' : '他们'}之间有（`,
         storyPost: animal ? `）只小动物。` : `）人。`,
         answer: b - a - 1,
+        diagram: DIAGRAM(DOTS(a - 1) + DOT_ME(n1) + DOTS(b - a - 1) + DOT_OTHER(n2)),
+        formula: `${b}-${a}-1=${b - a - 1}`,
+        formulaHtml: C('r', b) + '-' + C('b', a) + '-' + C('g', '1') + '=' + C('g', b - a - 1),
+        tip: `求之间，大数减小数，再减 1`,
         key: `q5|${a}|${b}|${n1}|${n2}`
       };
     }
@@ -906,7 +972,92 @@
       return q;
     }
     if (fallback) return fallback;
-    return { kind: 'story', storyPre: '小明前面有 3 人，后面有 4 人。一共有（', storyPost: '）人。', answer: 8 };
+    return {
+      kind: 'story', storyPre: '小明前面有 3 人，后面有 4 人。一共有（', storyPost: '）人。', answer: 8,
+      diagram: DIAGRAM(DOTS(3) + DOT_ME('小明') + DOTS(4)),
+      formula: '3+4+1=8', formulaHtml: C('r', 3) + '+' + C('b', 4) + '+' + C('g', '1') + '=' + C('g', 8),
+      tip: '前有几，后有几，两数相加加自己'
+    };
+  }
+
+  /* ── 计算题订正：先移项（用箭头），再拆十/凑十，一步一步讲 ── */
+  function movedExpr(q) {
+    if (q.blankPos === 'b') return q.op1 === '-'
+      ? { x: q.a, y: q.c, op2: '-', moved: true, other: q.c, sign: false }
+      : { x: q.c, y: q.a, op2: '-', moved: true, other: q.c, sign: true };
+    if (q.blankPos === 'a') return q.op1 === '+'
+      ? { x: q.c, y: q.b, op2: '-', moved: true, other: q.c, sign: true }
+      : { x: q.c, y: q.b, op2: '+', moved: true, other: q.c, sign: true };
+    return { x: q.a, y: q.b, op2: q.op1, moved: false, other: q.c, sign: false };
+  }
+
+  function calcSteps(q) {
+    const steps = [];
+    const blank = C('blank', '□');
+    const push = (note, eq) => steps.push({ note, eq });
+    const m = movedExpr(q);
+    const orig =
+      (q.blankPos === 'a' ? blank : C('r', q.a)) + ' ' + q.op1 + ' ' +
+      (q.blankPos === 'b' ? blank : C('b', q.b)) + ' = ' +
+      (q.blankPos === 'c' ? blank : C('g', q.c));
+
+    if (m.moved) {
+      const swap =
+        `<div class="step-eq">${orig}</div>` +
+        `<div class="swap-line"><span class="swap-arrow">⇄</span>` +
+        `<span class="swap-note">${C('r', '□')} 到这边来，${C('b', m.other)} 到那边去</span></div>` +
+        `<div class="step-eq">${C('r', m.x)} ${m.op2} ${C('b', m.y)} = ${C('g', '□')}</div>`;
+      push('先移项：把 □ 和 ' + m.other + ' 换位置' + (m.sign ? '，换过去要变号' : ''), swap);
+    }
+    push(m.moved ? '现在算这个' : '先写出算式',
+      `<div class="step-eq">${C('r', m.x)} ${m.op2} ${C('b', m.y)} = ${C('g', '?')}</div>`);
+
+    if (m.op2 === '-' && m.x > 10 && m.y > m.x - 10) {
+      const ones = m.x - 10, first = 10 - m.y;
+      push('把 ' + m.x + ' 拆成 ' + C('g', '10') + ' 和 ' + C('o', ones) +
+           `（${C('r', m.x)} <span class="arrow">➜</span> ${C('g', '10')} + ${C('o', ones)}）`,
+        `<div class="step-eq">${C('g', '10')} + ${C('o', ones)} - ${C('b', m.y)} = ${C('g', '?')}</div>`);
+      push('先算 10 − ' + m.y + '，' + ones + ' 先放着',
+        `<div class="step-eq">${C('g', '10')} - ${C('b', m.y)} + ${C('o', ones)} = ${C('g', '?')}</div>`);
+      push('10 − ' + m.y + ' = ' + first + '，就变成',
+        `<div class="step-eq">${C('g', first)} + ${C('o', ones)} = ${C('g', '?')}</div>`);
+      push('算出答案', `<div class="step-eq">${C('g', first)} + ${C('o', ones)} = ${C('g', q.answer)}</div>`);
+    } else if (m.op2 === '+' && m.x < 10 && m.x + m.y > 10) {
+      const need = 10 - m.x, rest = m.y - need;
+      push('把 ' + m.y + ' 拆成 ' + C('o', need) + ' 和 ' + C('o', rest) + '，先凑成 ' + C('g', '10'),
+        `<div class="step-eq">${C('r', m.x)} + ${C('o', need)} + ${C('o', rest)} = ${C('g', '?')}</div>`);
+      push(m.x + ' + ' + need + ' = ' + C('g', '10') + '，就变成',
+        `<div class="step-eq">${C('g', '10')} + ${C('o', rest)} = ${C('g', '?')}</div>`);
+      push('算出答案',
+        `<div class="step-eq">${C('g', '10')} + ${C('o', rest)} = ${C('g', q.answer)}</div>`);
+    } else {
+      push('算出答案',
+        `<div class="step-eq">${C('r', m.x)} ${m.op2} ${C('b', m.y)} = ${C('g', q.answer)}</div>`);
+    }
+    return steps;
+  }
+
+  function storySteps(s) {
+    return [
+      { note: '画图看一看（○ 是别人，▲ 是主角）', eq: s.diagram || '' },
+      { note: '列式算一算', eq: `<div class="step-eq">${s.formulaHtml || s.formula || ''}</div>` },
+      { note: '记住小口诀', eq: `<div class="tip-line">★ ${s.tip || ''}</div>` }
+    ];
+  }
+
+  function solveHtml(s) {
+    const list = s.kind === 'story' ? storySteps(s) : calcSteps(s);
+    return `<div class="solve-box"><div class="solve-title">📖 一步一步订正</div>` +
+      list.map((t, i) =>
+        `<div class="solve-step"><div class="step-no">${i + 1}</div>` +
+        `<div class="step-body"><div class="step-note">${t.note}</div>${t.eq}</div></div>`
+      ).join('') + `</div>`;
+  }
+
+  function miniSolve(s) {
+    if (s.kind === 'story') return `💡 ${s.formula || ''} · ★ ${s.tip || ''}`;
+    const m = movedExpr(s);
+    return m.moved ? `💡 先移项：${m.x} ${m.op2} ${m.y} = ${s.answer}` : `💡 ${s.a} ${s.op1} ${s.b} = ${s.answer}`;
   }
 
   function renderQuestion() {
@@ -941,6 +1092,8 @@
       kind: q.kind || 'calc',
       a: q.a || 0, op1: q.op1 || '+', b: q.b || 0, c: q.c || 0,
       storyPre: q.storyPre || '', storyPost: q.storyPost || '',
+      diagram: q.diagram || '', formula: q.formula || '',
+      formulaHtml: q.formulaHtml || '', tip: q.tip || '',
       blankPos: q.blankPos || '', answer: q.answer, typed: null, locked: false
     });
     renderQuestion();
@@ -978,7 +1131,8 @@
       queueHit();
       checkEvolve(expBefore, exSt.exp);
       renderEvo();
-      fEl.textContent = ['太棒了！🎉','真聪明！⭐','答对啦！👍','厉害！🌟','稳住！💪'][randInt(0,4)];
+      fEl.innerHTML = ['太棒了！🎉','真聪明！⭐','答对啦！👍','厉害！🌟','稳住！💪'][randInt(0,4)]
+        + `<div class="mini-solve">${miniSolve(s)}</div>`;
       fEl.className = 'feedback right';
       card.className = 'card right';
       const box = document.getElementById('blankBox');
@@ -1077,6 +1231,7 @@
       <div class="end-body">
         <div class="end-big">做对 ${s.okCount} 题</div>
         <div class="wrong-detail">${qText(s)}<br><span>你写 ${s.typed}，正确 ${s.answer}</span></div>
+        ${solveHtml(s)}
       </div>
       <div class="end-btns">
         <div class="rbtn primary" id="btnRetry">再来一次</div>
