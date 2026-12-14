@@ -163,7 +163,8 @@
   .step-eq .blank { color: #FF4E3A; border-bottom: 3px dashed #FFB066; padding: 0 5px; }
   .step-eq .arrow { color: #FF4E3A; margin: 0 6px; }
   .swap-line { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-  .swap-arrow { color: #FF4E3A; font-size: clamp(24px, 6vw, 38px); font-weight: 900; line-height: 1; }
+  .swap-svg-wrap { width: 100%; max-width: 320px; margin: 2px auto 0; }
+  .swap-svg { display: block; width: 100%; height: auto; overflow: visible; }
   .swap-note { font-size: clamp(12px, 2.7vw, 17px); color: #FF4E3A; font-weight: 800; }
   .diagram {
     display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 2px;
@@ -980,59 +981,152 @@
     };
   }
 
-  /* ── 计算题订正：先移项（用箭头），再拆十/凑十，一步一步讲 ── */
+  /* ── 计算题订正 ──
+     移项只做最简单的一步，让 □ 单独在一边就行：□ 在等号左边或右边都可以，不为了挪到左边硬翻转。
+     ① □ 前面是减号（13−□=5）：5 和 □ 正好换位置 → 13−5=□（□ 留在右边，最简单）。
+     ② □ 前面是加号（5+□=12）：□ 钉在原地不动，只搬另一个数过等号并变号（+→−，−→+）→ □=12−5。
+     ③ □ 本来就在等号右边（7+5=□）：不用移项，直接算。
+  */
   function movedExpr(q) {
-    if (q.blankPos === 'b') return q.op1 === '-'
-      ? { x: q.a, y: q.c, op2: '-', moved: true, other: q.c, sign: false }
-      : { x: q.c, y: q.a, op2: '-', moved: true, other: q.c, sign: true };
-    if (q.blankPos === 'a') return q.op1 === '+'
-      ? { x: q.c, y: q.b, op2: '-', moved: true, other: q.c, sign: true }
-      : { x: q.c, y: q.b, op2: '+', moved: true, other: q.c, sign: true };
-    return { x: q.a, y: q.b, op2: q.op1, moved: false, other: q.c, sign: false };
+    const B = '□';
+    const opText = q.op1 === '+' ? '+' : '−';
+    if (q.blankPos === 'c') {
+      // □ 已经在等号右边，就是算式的答案，不用移项
+      return {
+        moved: false, moveKind: 'answer',
+        top: [String(q.a), opText, String(q.b), '=', B],
+        afterText: `${q.a} ${opText} ${q.b} = ${B}`,
+        note: '框号就在等号右边，不用移项，直接算',
+        x: q.a, y: q.b, op2: q.op1
+      };
+    }
+    if (q.blankPos === 'b' && q.op1 === '-') {
+      // 13 − □ = 5 → 5 和 □ 正好换位置 → 13 − 5 = □（□ 在右边就行，不再多翻一次）
+      return {
+        moved: true, moveKind: 'swap',
+        top: [String(q.a), '−', B, '=', String(q.c)],
+        bottom: [String(q.a), '−', String(q.c), '=', B],
+        afterText: `${q.a} − ${q.c} = ${B}`,
+        note: q.c + ' 和 □ 正好换位置，□ 就单独在一边了',
+        x: q.a, y: q.c, op2: '-'
+      };
+    }
+    let top, bottom, fromIdx, fromSign, toSign, moveName, x, y, op2, note;
+    if (q.blankPos === 'a') {
+      fromSign = q.op1 === '+' ? '+' : '−';
+      toSign = q.op1 === '+' ? '−' : '+';
+      moveName = String(q.b);
+      top = [B, fromSign, String(q.b), '=', String(q.c)];
+      bottom = [B, '=', String(q.c), toSign, String(q.b)];
+      fromIdx = 2;
+      x = q.c; y = q.b; op2 = q.op1 === '+' ? '-' : '+';
+      note = '移项：□ 前面是加号，□ 不动；把 ' + fromSign + q.b + ' 搬到右边，' +
+             (fromSign === '+' ? '加号变减号' : '减号变加号');
+    } else {
+      fromSign = '+'; toSign = '−'; moveName = String(q.a);
+      top = [String(q.a), '+', B, '=', String(q.c)];
+      bottom = [B, '=', String(q.c), '−', String(q.a)];
+      fromIdx = 0;
+      x = q.c; y = q.a; op2 = '-';
+      note = '移项：□ 前面是加号，□ 不动；把 +' + q.a + ' 搬到右边，加号变减号';
+    }
+    return {
+      moved: true, moveKind: 'carry',
+      top, bottom, fromIdx, toIdx: 4, fromSign, toSign, moveName,
+      afterText: `${B} = ${q.c} ${toSign} ${moveName}`,
+      note, x, y, op2
+    };
+  }
+
+  /* 移项图示：所有箭头都从数字底下出发，竖折 → 横走 → 向上指到新位置。
+     swap 情形画两条箭头表示两数互换；carry 情形画一条箭头并标变号。 */
+  let swapSeq = 0;
+  function swapSvg(m) {
+    const uid = 'sw' + (++swapSeq);
+    const COL = [52, 108, 164, 228, 292];
+    const txt = (x, y, s, color) =>
+      `<text x="${x}" y="${y}" text-anchor="middle" font-size="34" font-weight="900" fill="${color}">${s}</text>`;
+    const line = (arr, y, hi) => arr.map((s, i) =>
+      txt(COL[i], y, s, (s === '□' || i === hi) ? '#FF4E3A' : (s === '=' ? '#3A4A66' : '#2E7BFF'))
+    ).join('');
+    const marker = (suf, color) =>
+      `<marker id="${uid}${suf}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${color}"/></marker>`;
+    const arrow = (d, suf, color) =>
+      `<path d="${d}" fill="none" stroke="${color}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#${uid}${suf})"/>`;
+    const wrap = (h, inner) => `<div class="swap-svg-wrap"><svg class="swap-svg" viewBox="0 0 344 ${h}" role="img">${inner}</svg></div>`;
+    const label = (s) => `<text x="8" y="15" text-anchor="start" font-size="13" font-weight="800" fill="#7A8AA6">${s}</text>`;
+
+    if (m.moveKind === 'swap') {
+      const xb = COL[2], xc = COL[4];
+      return wrap(150, `<defs>${marker('r', '#FF4E3A')}${marker('b', '#2E7BFF')}</defs>` +
+        label(m.note) +
+        line(m.top, 48, 2) +
+        `<circle cx="${xb}" cy="62" r="4" fill="#FF4E3A"/>` +
+        `<circle cx="${xc}" cy="62" r="4" fill="#2E7BFF"/>` +
+        arrow(`M ${xb} 62 L ${xb} 88 L ${xc} 88 L ${xc} 110`, 'r', '#FF4E3A') +
+        arrow(`M ${xc} 66 L ${xc} 104 L ${xb} 104 L ${xb} 124`, 'b', '#2E7BFF') +
+        line(m.bottom, 146));
+    }
+
+    const fx = COL[m.fromIdx], tx = COL[m.toIdx], mid = (fx + tx) / 2;
+    return wrap(190, `<defs>${marker('r', '#FF4E3A')}</defs>` +
+      `<rect x="${fx - 25}" y="26" width="50" height="40" rx="8" fill="none" stroke="#FF8A3D" stroke-width="3" stroke-dasharray="6 4"/>` +
+      line(m.top, 56, m.fromIdx) +
+      label('把圈起来的数搬到等号另一边') +
+      `<circle cx="${fx}" cy="70" r="4" fill="#FF8A3D"/>` +
+      arrow(`M ${fx} 70 L ${fx} 108 L ${tx} 108 L ${tx} 132`, 'r', '#FF4E3A') +
+      `<text x="${mid}" y="128" text-anchor="middle" font-size="16" font-weight="900" fill="#FF4E3A">${m.fromSign} 变 ${m.toSign}</text>` +
+      line(m.bottom, 166, m.toIdx));
   }
 
   function calcSteps(q) {
     const steps = [];
-    const blank = C('blank', '□');
-    const push = (note, eq) => steps.push({ note, eq });
     const m = movedExpr(q);
-    const orig =
-      (q.blankPos === 'a' ? blank : C('r', q.a)) + ' ' + q.op1 + ' ' +
-      (q.blankPos === 'b' ? blank : C('b', q.b)) + ' = ' +
-      (q.blankPos === 'c' ? blank : C('g', q.c));
+    const push = (note, eq) => steps.push({ note, eq });
+    const B = C('blank', '□');
+    // □ 留在哪边就继续写在哪边：13−5=□ 就一路写 …=□，□=12−5 就一路写 □=…
+    const right = m.moveKind === 'swap' || m.moveKind === 'answer';
+    const row = expr => right
+      ? `<div class="step-eq">${expr} = ${B}</div>`
+      : `<div class="step-eq">${B} = ${expr}</div>`;
+    const lastRow = expr => right
+      ? `<div class="step-eq">${expr} = ${C('g', String(q.answer))}</div>`
+      : `<div class="step-eq">${B} = ${C('g', String(q.answer))}</div>`;
 
-    if (m.moved) {
-      const swap =
-        `<div class="step-eq">${orig}</div>` +
-        `<div class="swap-line"><span class="swap-arrow">⇄</span>` +
-        `<span class="swap-note">${C('r', '□')} 到这边来，${C('b', m.other)} 到那边去</span></div>` +
-        `<div class="step-eq">${C('r', m.x)} ${m.op2} ${C('b', m.y)} = ${C('g', '□')}</div>`;
-      push('先移项：把 □ 和 ' + m.other + ' 换位置' + (m.sign ? '，换过去要变号' : ''), swap);
+    // 移项：只做最简单的一步，让 □ 单独在一边
+    if (m.moveKind === 'answer') {
+      push(m.note, `<div class="step-eq">${m.afterText}</div>`);
+    } else {
+      push(m.note, swapSvg(m) + `<div class="step-eq">${m.afterText}</div>`);
     }
-    push(m.moved ? '现在算这个' : '先写出算式',
-      `<div class="step-eq">${C('r', m.x)} ${m.op2} ${C('b', m.y)} = ${C('g', '?')}</div>`);
 
-    if (m.op2 === '-' && m.x > 10 && m.y > m.x - 10) {
+    if (m.op2 === '-' && m.y > 10) {
+      // 减数大于 10：不用破十（会算出负数），改成"把大数分成减数和差"
+      const rest = m.x - m.y;
+      push('把 ' + m.x + ' 分成 ' + m.y + ' 和 ' + rest,
+        `<div class="step-eq">${C('r', m.x)} = ${C('b', m.y)} + ${C('o', rest)}</div>`);
+      push('所以 ' + m.x + ' − ' + m.y + ' 就是 ' + rest,
+        lastRow(`${C('r', m.x)} - ${C('b', m.y)}`));
+    } else if (m.op2 === '-' && m.x > 10 && m.y > m.x - 10) {
       const ones = m.x - 10, first = 10 - m.y;
       push('把 ' + m.x + ' 拆成 ' + C('g', '10') + ' 和 ' + C('o', ones) +
            `（${C('r', m.x)} <span class="arrow">➜</span> ${C('g', '10')} + ${C('o', ones)}）`,
-        `<div class="step-eq">${C('g', '10')} + ${C('o', ones)} - ${C('b', m.y)} = ${C('g', '?')}</div>`);
+        row(`${C('g', '10')} + ${C('o', ones)} - ${C('b', m.y)}`));
       push('先算 10 − ' + m.y + '，' + ones + ' 先放着',
-        `<div class="step-eq">${C('g', '10')} - ${C('b', m.y)} + ${C('o', ones)} = ${C('g', '?')}</div>`);
+        row(`${C('g', '10')} - ${C('b', m.y)} + ${C('o', ones)}`));
       push('10 − ' + m.y + ' = ' + first + '，就变成',
-        `<div class="step-eq">${C('g', first)} + ${C('o', ones)} = ${C('g', '?')}</div>`);
-      push('算出答案', `<div class="step-eq">${C('g', first)} + ${C('o', ones)} = ${C('g', q.answer)}</div>`);
+        row(`${C('g', first)} + ${C('o', ones)}`));
+      push('算出答案', lastRow(`${C('g', first)} + ${C('o', ones)}`));
     } else if (m.op2 === '+' && m.x < 10 && m.x + m.y > 10) {
       const need = 10 - m.x, rest = m.y - need;
       push('把 ' + m.y + ' 拆成 ' + C('o', need) + ' 和 ' + C('o', rest) + '，先凑成 ' + C('g', '10'),
-        `<div class="step-eq">${C('r', m.x)} + ${C('o', need)} + ${C('o', rest)} = ${C('g', '?')}</div>`);
+        row(`${C('r', m.x)} + ${C('o', need)} + ${C('o', rest)}`));
       push(m.x + ' + ' + need + ' = ' + C('g', '10') + '，就变成',
-        `<div class="step-eq">${C('g', '10')} + ${C('o', rest)} = ${C('g', '?')}</div>`);
-      push('算出答案',
-        `<div class="step-eq">${C('g', '10')} + ${C('o', rest)} = ${C('g', q.answer)}</div>`);
+        row(`${C('g', '10')} + ${C('o', rest)}`));
+      push('算出答案', lastRow(`${C('g', '10')} + ${C('o', rest)}`));
     } else {
-      push('算出答案',
-        `<div class="step-eq">${C('r', m.x)} ${m.op2} ${C('b', m.y)} = ${C('g', q.answer)}</div>`);
+      if (m.moveKind !== 'answer') push('照着算式算一算', row(`${C('r', m.x)} ${m.op2} ${C('b', m.y)}`));
+      push('算出答案', lastRow(`${C('r', m.x)} ${m.op2} ${C('b', m.y)}`));
     }
     return steps;
   }
@@ -1056,8 +1150,7 @@
 
   function miniSolve(s) {
     if (s.kind === 'story') return `💡 ${s.formula || ''} · ★ ${s.tip || ''}`;
-    const m = movedExpr(s);
-    return m.moved ? `💡 先移项：${m.x} ${m.op2} ${m.y} = ${s.answer}` : `💡 ${s.a} ${s.op1} ${s.b} = ${s.answer}`;
+    return `💡 ${movedExpr(s).afterText}`;
   }
 
   function renderQuestion() {
