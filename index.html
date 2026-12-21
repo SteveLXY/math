@@ -131,6 +131,9 @@
   .mode-btn:active { transform: scale(.97); animation: none; }
   .mode-sub { display: block; margin-top: 6px; font-size: clamp(11px, 2.2vw, 14px); font-weight: 700; opacity: .92; }
   .question.story { display: block; text-align: center; }
+  /* 三数连算：元素多，字号和间距收一点，手机上不挤 */
+  .question.three { font-size: clamp(20px, 5.4vw, 42px); gap: clamp(2px, 0.7vw, 6px); }
+  .question.three .blank-box { width: clamp(32px, 8vw, 60px); height: clamp(40px, 10vw, 76px); font-size: clamp(20px, 5.4vw, 42px); }
   .story-text {
     font-size: clamp(16px, 3.6vw, 23px); font-weight: 800; line-height: 1.65;
     color: #23324A; text-align: center; padding: 2px 4px;
@@ -618,6 +621,10 @@
   }
   function qText(q) {
     if (q.kind === 'story') return `${q.storyPre || ''}▢${q.storyPost || ''}`;
+    if (q.three) {
+      const show = (pos, v) => pos === q.blankPos ? '▢' : v;
+      return `${show('a', q.a)} ${q.op1} ${show('b', q.b)} ${q.op2} ${show('c', q.c)} = ${show('d', q.d)}`;
+    }
     const show = (pos, v) => pos === q.blankPos ? '▢' : v;
     return `${show('a', q.a)} ${q.op1} ${show('b', q.b)} = ${show('c', q.c)}`;
   }
@@ -763,10 +770,11 @@
   let state = {
     mode: 'calc', setSize: SET_SIZE,
     a: 0, op1: '+', b: 0, c: 0,
+    three: false, op2: '+', d: 0,
     storyPre: '', storyPost: '', kind: 'calc',
     blankPos: '', answer: 0, typed: null, locked: false,
     okCount: 0, start: 0, startExp: 0,
-    used: new Set(), lastKey: '', queueOrder: [], qIndex: 0
+    used: new Set(), lastKey: '', queueOrder: [], qIndex: 0, calcAsked: 0
   };
   const card = document.getElementById('card');
   const qEl = document.getElementById('question');
@@ -821,8 +829,40 @@
   }
 
   /* ───── 出题：计算练习 + 排队问题 ───── */
+  // 三数连算：A op1 B op2 C = D，每 6 题出 1 道（30 题里正好 5 道）
+  // 中间结果和最终结果都在 1~20，不出现 0 或负数
+  function newThreeQuestion() {
+    let fallback = null;
+    for (let t = 0; t < 500; t++) {
+      const op1 = Math.random() < 0.5 ? '+' : '-';
+      const op2 = Math.random() < 0.5 ? '+' : '-';
+      let a, b, mid, c, d;
+      if (op1 === '+') { a = randInt(1, 15); b = randInt(1, 20 - a); mid = a + b; }
+      else { a = randInt(3, 20); b = randInt(1, a - 1); mid = a - b; }
+      if (mid < 1 || mid > 20) continue;
+      if (op2 === '+') { c = randInt(1, 20 - mid); d = mid + c; }
+      else { c = randInt(1, mid - 1); d = mid - c; }
+      if (d < 1 || d > 20) continue;
+
+      // 空格可能在四个数字中的任意一个
+      const blankPos = ['a','b','c','d'][randInt(0, 3)];
+      const vals = { a, b, c, d };
+      const q = { three: true, a, op1, b, op2, c, d, mid, blankPos, answer: vals[blankPos] };
+      const key = `3|${a}${op1}${b}${op2}${c}@${blankPos}`;
+      if (state.used.has(key) || key === state.lastKey) { fallback = fallback || { q, key }; continue; }
+      state.used.add(key);
+      state.lastKey = key;
+      return q;
+    }
+    if (fallback) return fallback.q;
+    return { three: true, a: 2, op1: '+', b: 3, op2: '+', c: 4, d: 9, mid: 5, blankPos: 'd', answer: 9 };
+  }
+
   function newQuestion() {
     if (state.mode === 'queue') return newStoryQuestion();
+    state.calcAsked++;
+    // 每 6 道插 1 道三数题：第 6、12、18、24、30 题
+    if (state.calcAsked % 6 === 0) return newThreeQuestion();
     // 20 以内两数加减法：A op B = C
     // A、B、C 都在 1~20，减法不出现负数或 0
     let fallback = null;
@@ -1169,6 +1209,47 @@
     return steps;
   }
 
+  /* 三数连算订正：按从左往右的顺序，先算前两个数的中间结果，再和第三个数算。
+     空格在末尾就是顺着算；空格在前/中就是倒着推回去。 */
+  function threeSteps(q) {
+    const steps = [];
+    const push = (note, eq) => steps.push({ note, eq: `<div class="step-eq">${eq}</div>` });
+    const op1t = q.op1 === '+' ? '+' : '−';
+    const op2t = q.op2 === '+' ? '+' : '−';
+    const mid = q.mid, d = q.d, ans = q.answer;
+    const B = C('blank', '□');
+
+    if (q.blankPos === 'd') {
+      // 结果空着：顺着算，先算中间结果，再算最后答案
+      push('先把前两个数算出来', `${C('r', q.a)} ${op1t} ${C('b', q.b)} = ${C('g', mid)}`);
+      push('再用这个结果和第三个数算', `${C('g', mid)} ${op2t} ${C('o', q.c)} = ${B}`);
+      push('算出答案', `${C('g', mid)} ${op2t} ${C('o', q.c)} = ${C('g', ans)}`);
+    } else if (q.blankPos === 'c') {
+      // 第三个数空着：先算中间，再倒着想「中间 op2 □ = 结果」
+      // mid + c = d → c = d − mid；mid − c = d → c = mid − d
+      const cExpr = q.op2 === '+' ? `${C('o', d)} − ${C('g', mid)}` : `${C('g', mid)} − ${C('o', d)}`;
+      push('先把前两个数算出来', `${C('r', q.a)} ${op1t} ${C('b', q.b)} = ${C('g', mid)}`);
+      push('想：' + mid + ' ' + op2t + ' □ = ' + d + '，换个位置算', `${B} = ${cExpr}`);
+      push('算出第三个数', `${B} = ${C('g', ans)}`);
+    } else {
+      // 第一个或第二个数空着：先从结果倒推中间，再求空格
+      // mid + c = d → mid = d − c；mid − c = d → mid = d + c
+      const backOp = q.op2 === '+' ? '−' : '+';
+      push('先从结果倒着算出中间数', `${C('g', mid)} = ${C('o', d)} ${backOp} ${C('b', q.c)}`);
+      if (q.blankPos === 'a') {
+        // a + b = mid → a = mid − b；a − b = mid → a = mid + b
+        const aExpr = q.op1 === '+' ? `${C('g', mid)} − ${C('b', q.b)}` : `${C('g', mid)} + ${C('b', q.b)}`;
+        push('想：□ ' + op1t + ' ' + q.b + ' = ' + mid + '，换个位置算', `${B} = ${aExpr}`);
+      } else {
+        // a + b = mid → b = mid − a；a − b = mid → b = a − mid
+        const bExpr = q.op1 === '+' ? `${C('g', mid)} − ${C('r', q.a)}` : `${C('r', q.a)} − ${C('g', mid)}`;
+        push('想：' + q.a + ' ' + op1t + ' □ = ' + mid + '，换个位置算', `${B} = ${bExpr}`);
+      }
+      push('算出空格里的数', `${B} = ${C('g', ans)}`);
+    }
+    return steps;
+  }
+
   function storySteps(s) {
     return [
       { note: '画图看一看（○ 是别人，▲ 是主角）', eq: s.diagram || '' },
@@ -1178,7 +1259,7 @@
   }
 
   function solveHtml(s) {
-    const list = s.kind === 'story' ? storySteps(s) : calcSteps(s);
+    const list = s.kind === 'story' ? storySteps(s) : (s.three ? threeSteps(s) : calcSteps(s));
     return `<div class="solve-box"><div class="solve-title">📖 一步一步订正</div>` +
       list.map((t, i) =>
         `<div class="solve-step"><div class="step-no">${i + 1}</div>` +
@@ -1188,6 +1269,11 @@
 
   function miniSolve(s) {
     if (s.kind === 'story') return `💡 ${s.formula || ''} · ★ ${s.tip || ''}`;
+    if (s.three) {
+      const op1t = s.op1 === '+' ? '+' : '−';
+      const op2t = s.op2 === '+' ? '+' : '−';
+      return `💡 先算 ${s.a} ${op1t} ${s.b} = ${s.mid}，再算 ${s.mid} ${op2t} ${s.c} = ${s.d}`;
+    }
     return `💡 ${movedExpr(s).afterText}`;
   }
 
@@ -1199,9 +1285,21 @@
       qEl.innerHTML = `<div class="story-text">${s.storyPre}${blankHtml}${s.storyPost}</div>`;
       return;
     }
-    qEl.className = 'question';
     const num = v => `<span>${v}</span>`;
     const cell = (pos, v) => pos === s.blankPos ? blankHtml : num(v);
+    if (s.three) {
+      qEl.className = 'question three';
+      qEl.innerHTML =
+        cell('a', s.a) +
+        `<span class="op">${s.op1}</span>` +
+        cell('b', s.b) +
+        `<span class="op">${s.op2}</span>` +
+        cell('c', s.c) +
+        `<span class="op">=</span>` +
+        cell('d', s.d);
+      return;
+    }
+    qEl.className = 'question';
     qEl.innerHTML =
       cell('a', s.a) +
       `<span class="op">${s.op1}</span>` +
@@ -1222,6 +1320,7 @@
     Object.assign(s, {
       kind: q.kind || 'calc',
       a: q.a || 0, op1: q.op1 || '+', b: q.b || 0, c: q.c || 0,
+      three: !!q.three, op2: q.op2 || '+', d: q.d || 0, mid: q.mid || 0,
       storyPre: q.storyPre || '', storyPost: q.storyPost || '',
       diagram: q.diagram || '', formula: q.formula || '',
       formulaHtml: q.formulaHtml || '', tip: q.tip || '',
@@ -1490,6 +1589,7 @@
     state.lastKey = '';
     state.queueOrder = shuffle([0, 1, 2, 3, 4]);
     state.qIndex = 0;
+    state.calcAsked = 0;
     state.startExp = loadStats().exp || 0;
     renderEvo();
     showScreen('game');
