@@ -1738,6 +1738,9 @@
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(w);
       u.lang = 'zh-CN';
+      const voices = speechSynthesis.getVoices() || [];
+      const zhVoice = voices.find(v => /^zh[-_]?CN/i.test(v.lang)) || voices.find(v => /^zh/i.test(v.lang));
+      if (zhVoice) u.voice = zhVoice;
       u.rate = 0.78; // 慢一点，方便小孩跟读
       u.pitch = 1.05;
       speechSynthesis.speak(u);
@@ -1782,6 +1785,10 @@
     readMarkEl.textContent = res === 'ok' ? '✓' : '✗';
     readTipEl.classList.remove('listening');
     readTipEl.textContent = '点一下卡片听读音，再点「我来读」检查读得对不对';
+    if (SpeechRec) {
+      readCheckEl.style.display = 'flex';
+      readManualEl.style.display = 'none';
+    }
     btnReadPrev.classList.toggle('dim', readIndex === 0);
     btnReadNext.textContent = readIndex >= readList.length - 1 ? '换一组 ↻' : '下一个 →';
   }
