@@ -137,18 +137,38 @@
   .read-progress { font-size: clamp(14px, 3vw, 20px); color: #7A8AA6; font-weight: 800; margin: 6px 0 14px; }
   .read-progress b { color: #2FB869; font-size: 1.3em; }
   .read-card {
-    width: 100%; min-height: clamp(220px, 42vh, 360px); border-radius: 28px;
+    position: relative; width: 100%; min-height: clamp(220px, 42vh, 360px); border-radius: 28px;
     background: linear-gradient(160deg, #FFFFFF, #F2FFF6);
     border: 3px solid #CFF0DA; box-shadow: 0 12px 30px rgba(47,184,105,.14);
     display: flex; align-items: center; justify-content: center;
-    padding: 24px; text-align: center;
+    padding: 24px; text-align: center; cursor: pointer;
+    user-select: none; -webkit-tap-highlight-color: transparent;
   }
+  .read-card:active { transform: scale(.99); }
+  .read-card.ok { background: linear-gradient(160deg, #FFFFFF, #EBFFF0); border-color: #34C759; }
+  .read-card.no { background: linear-gradient(160deg, #FFFFFF, #FFF0F0); border-color: #FF6B6B; }
+  .read-mark {
+    position: absolute; top: 14px; right: 16px;
+    width: clamp(44px, 10vw, 68px); height: clamp(44px, 10vw, 68px); border-radius: 50%;
+    display: none; align-items: center; justify-content: center;
+    font-size: clamp(26px, 6vw, 42px); font-weight: 900; color: #fff;
+  }
+  .read-card.ok .read-mark { display: flex; background: #34C759; box-shadow: 0 6px 16px rgba(52,199,89,.35); }
+  .read-card.no .read-mark { display: flex; background: #FF6B6B; box-shadow: 0 6px 16px rgba(255,107,107,.35); }
   .read-word {
     font-size: clamp(48px, 13vw, 108px); font-weight: 900; color: #23324A;
     letter-spacing: .08em; line-height: 1.35; word-break: break-all;
   }
   .read-tip { margin-top: 14px; font-size: clamp(12px, 2.4vw, 16px); color: #9AA9C0; font-weight: 700; text-align: center; }
-  .read-btns { width: 100%; display: flex; gap: 12px; margin-top: clamp(16px, 3vw, 26px); }
+  .read-tip.listening { color: #FF8A3D; }
+  .read-stat { font-size: clamp(13px, 2.6vw, 17px); color: #7A8AA6; font-weight: 800; margin: 0 0 10px; }
+  .read-stat .ok { color: #22A04B; } .read-stat .no { color: #E2524A; }
+  .read-check { width: 100%; display: flex; gap: 12px; margin-top: clamp(12px, 2.4vw, 18px); }
+  .read-btn.mic { background: linear-gradient(135deg, #6FC8F5, #2E7BFF); color: #fff; box-shadow: 0 8px 18px rgba(46,123,255,.30); }
+  .read-btn.mic.listening { background: linear-gradient(135deg, #FFB366, #FF8A3D); }
+  .read-btn.yes { background: linear-gradient(135deg, #7ED98B, #2FB869); color: #fff; }
+  .read-btn.no { background: linear-gradient(135deg, #FF9B9B, #FF6B6B); color: #fff; }
+  .read-btns { width: 100%; display: flex; gap: 12px; margin-top: clamp(12px, 2.4vw, 18px); }
   .read-btn {
     flex: 1; padding: clamp(14px, 2.8vw, 20px) 0; border-radius: 26px;
     font-size: clamp(16px, 3.6vw, 24px); font-weight: 800; text-align: center;
@@ -616,8 +636,19 @@
   <div class="screen" id="screenRead">
     <div class="read-wrap">
       <div class="read-progress">第 <b id="readNum">1</b> / <span id="readTotal">20</span> 个</div>
-      <div class="read-card"><div class="read-word" id="readWord"></div></div>
-      <div class="read-tip">认一认、读一读 · 不计经验值，可以自由前后翻</div>
+      <div class="read-stat">读对 <span class="ok" id="readOkNum">0</span> · 读错 <span class="no" id="readNoNum">0</span></div>
+      <div class="read-card" id="readCard">
+        <div class="read-word" id="readWord"></div>
+        <div class="read-mark" id="readMark">✓</div>
+      </div>
+      <div class="read-tip" id="readTip">点一下卡片听读音，再点「我来读」检查读得对不对</div>
+      <div class="read-check" id="readCheck">
+        <div class="read-btn mic" id="btnReadMic">🎤 我来读</div>
+      </div>
+      <div class="read-check" id="readManual" style="display:none">
+        <div class="read-btn yes" id="btnReadYes">✓ 读对了</div>
+        <div class="read-btn no" id="btnReadNo">✗ 读错了</div>
+      </div>
       <div class="read-btns">
         <div class="read-btn prev" id="btnReadPrev">← 上一个</div>
         <div class="read-btn next" id="btnReadNext">下一个 →</div>
@@ -1655,6 +1686,7 @@
 
   function goHome() {
     stopTimer();
+    stopReadAudio();
     refreshHome();
     showScreen('home');
   }
@@ -1664,31 +1696,165 @@
     if (confirm(isRead ? '要退出认读吗？' : '要放弃这次挑战吗？')) { stopTimer(); goHome(); }
   };
 
-  /* ───── 认读项目：从题库随机抽 20 个，可前后翻，不计经验 ───── */
+  /* ───── 认读项目：随机抽 20 个，点读发声 + 跟读验证，不计经验 ───── */
   let readList = [];
+  let readResults = [];
   let readIndex = 0;
+  let readRec = null;
+  let readListening = false;
+  const readCard = document.getElementById('readCard');
   const readWordEl = document.getElementById('readWord');
+  const readMarkEl = document.getElementById('readMark');
   const readNumEl = document.getElementById('readNum');
   const readTotalEl = document.getElementById('readTotal');
+  const readOkNumEl = document.getElementById('readOkNum');
+  const readNoNumEl = document.getElementById('readNoNum');
+  const readTipEl = document.getElementById('readTip');
+  const readCheckEl = document.getElementById('readCheck');
+  const readManualEl = document.getElementById('readManual');
+  const btnReadMic = document.getElementById('btnReadMic');
   const btnReadPrev = document.getElementById('btnReadPrev');
   const btnReadNext = document.getElementById('btnReadNext');
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 
+  function stopReadAudio() {
+    try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+    try { if (readRec) readRec.abort(); } catch (e) {}
+    readRec = null;
+    readListening = false;
+    btnReadMic.classList.remove('listening');
+    btnReadMic.textContent = '🎤 我来读';
+  }
+  // 朗读当前字词（点卡片触发）
+  function speakReadWord() {
+    const w = readList[readIndex];
+    if (!w) return;
+    if (readListening) stopReadAudio();
+    if (!('speechSynthesis' in window)) {
+      readTipEl.textContent = '这个浏览器不支持朗读，可以换 Chrome 或 Edge 打开';
+      return;
+    }
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(w);
+      u.lang = 'zh-CN';
+      u.rate = 0.78; // 慢一点，方便小孩跟读
+      u.pitch = 1.05;
+      speechSynthesis.speak(u);
+      readTipEl.textContent = '正在读「' + w + '」…听完点「我来读」试试';
+    } catch (e) {
+      readTipEl.textContent = '朗读失败，可以换 Chrome 或 Edge 打开';
+    }
+  }
+  // 比对识别结果与目标字词（宽松匹配，适合一年级发音）
+  function readMatch(spoken, target) {
+    const norm = s => (s || '').replace(/[\s，。！？、；：,.!?;:'"…·\-]/g, '');
+    const s = norm(spoken), t = norm(target);
+    if (!s || !t) return false;
+    if (s === t || s.includes(t)) return true;
+    const chars = [...new Set(t.split(''))];
+    if (chars.length === 1) return s.includes(chars[0]);
+    let hit = 0;
+    chars.forEach(c => { if (s.includes(c)) hit++; });
+    return hit / chars.length >= 0.8;
+  }
+  // 记录对勾 / 打叉
+  function setReadResult(ok, tip) {
+    readResults[readIndex] = ok ? 'ok' : 'no';
+    readCard.classList.toggle('ok', ok);
+    readCard.classList.toggle('no', !ok);
+    readMarkEl.textContent = ok ? '✓' : '✗';
+    readOkNumEl.textContent = readResults.filter(r => r === 'ok').length;
+    readNoNumEl.textContent = readResults.filter(r => r === 'no').length;
+    readTipEl.textContent = tip || (ok ? '读对啦！✓ 真棒' : '再读一遍试试～正确读音：' + readList[readIndex]);
+    readTipEl.classList.remove('listening');
+  }
   function renderRead() {
-    readWordEl.textContent = readList[readIndex] || '';
+    const w = readList[readIndex] || '';
+    readWordEl.textContent = w;
     readNumEl.textContent = readIndex + 1;
     readTotalEl.textContent = readList.length;
+    readOkNumEl.textContent = readResults.filter(r => r === 'ok').length;
+    readNoNumEl.textContent = readResults.filter(r => r === 'no').length;
+    const res = readResults[readIndex];
+    readCard.classList.toggle('ok', res === 'ok');
+    readCard.classList.toggle('no', res === 'no');
+    readMarkEl.textContent = res === 'ok' ? '✓' : '✗';
+    readTipEl.classList.remove('listening');
+    readTipEl.textContent = '点一下卡片听读音，再点「我来读」检查读得对不对';
     btnReadPrev.classList.toggle('dim', readIndex === 0);
     btnReadNext.textContent = readIndex >= readList.length - 1 ? '换一组 ↻' : '下一个 →';
   }
+  // 启动麦克风识别并验证
+  function startReadListen() {
+    if (readListening) { stopReadAudio(); return; }
+    if (!SpeechRec) {
+      readCheckEl.style.display = 'none';
+      readManualEl.style.display = 'flex';
+      readTipEl.textContent = '这个浏览器不支持自动听读音，请读完后手动打勾或打叉';
+      return;
+    }
+    stopReadAudio();
+    try {
+      readRec = new SpeechRec();
+      readRec.lang = 'zh-CN';
+      readRec.interimResults = false;
+      readRec.maxAlternatives = 3;
+      readRec.onstart = () => {
+        readListening = true;
+        btnReadMic.classList.add('listening');
+        btnReadMic.textContent = '🔴 正在听…点我停止';
+        readTipEl.classList.add('listening');
+        readTipEl.textContent = '请大声读出「' + readList[readIndex] + '」…';
+      };
+      readRec.onresult = (e) => {
+        const alts = Array.from(e.results[0]).map(r => r.transcript);
+        const target = readList[readIndex];
+        const ok = alts.some(a => readMatch(a, target));
+        setReadResult(ok);
+      };
+      readRec.onerror = (e) => {
+        stopReadAudio();
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          readTipEl.textContent = '没有麦克风权限，请读完后手动打勾或打叉';
+        } else {
+          readTipEl.textContent = '暂时听不清（' + e.error + '），请手动打勾或打叉';
+        }
+        readCheckEl.style.display = 'none';
+        readManualEl.style.display = 'flex';
+      };
+      readRec.onend = () => {
+        readListening = false;
+        btnReadMic.classList.remove('listening');
+        btnReadMic.textContent = '🎤 我来读';
+        readTipEl.classList.remove('listening');
+      };
+      readRec.start();
+    } catch (e) {
+      stopReadAudio();
+      readCheckEl.style.display = 'none';
+      readManualEl.style.display = 'flex';
+      readTipEl.textContent = '无法启动语音识别，请手动打勾或打叉';
+    }
+  }
   function startRead() {
     stopTimer();
+    stopReadAudio();
     readList = shuffle(READ_WORDS).slice(0, Math.min(READ_COUNT, READ_WORDS.length));
+    readResults = new Array(readList.length).fill(null);
     readIndex = 0;
+    readCheckEl.style.display = SpeechRec ? 'flex' : 'none';
+    readManualEl.style.display = SpeechRec ? 'none' : 'flex';
     showScreen('read');
     renderRead();
   }
-  btnReadPrev.onclick = () => { if (readIndex > 0) { readIndex--; renderRead(); } };
+  readCard.onclick = speakReadWord;
+  btnReadMic.onclick = startReadListen;
+  document.getElementById('btnReadYes').onclick = () => setReadResult(true);
+  document.getElementById('btnReadNo').onclick = () => setReadResult(false);
+  btnReadPrev.onclick = () => { if (readIndex > 0) { stopReadAudio(); readIndex--; renderRead(); } };
   btnReadNext.onclick = () => {
+    stopReadAudio();
     if (readIndex < readList.length - 1) { readIndex++; renderRead(); }
     else startRead();
   };
