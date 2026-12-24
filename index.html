@@ -144,34 +144,29 @@
     padding: 24px; text-align: center; cursor: default;
     user-select: none; -webkit-tap-highlight-color: transparent;
   }
-  .read-card.wait { background: linear-gradient(160deg, #FFFFFF, #F0FFF4); border-color: #7ED98B; }
-  .read-card.ok { background: linear-gradient(160deg, #FFFFFF, #EBFFF0); border-color: #34C759; }
-  .read-card.no { background: linear-gradient(160deg, #FFFFFF, #FFF0F0); border-color: #FF6B6B; }
+  .read-card.done { background: linear-gradient(160deg, #FFFFFF, #F0FFF4); border-color: #7ED98B; }
+  .read-card.answer { background: linear-gradient(160deg, #FFFFFF, #FFF8F0); border-color: #FFB366; }
+  .read-badge {
+    position: absolute; top: 14px; right: 16px; display: none;
+    padding: 6px 14px; border-radius: 999px; background: #E8F8ED; color: #22A04B;
+    font-size: clamp(12px, 2.6vw, 16px); font-weight: 800;
+  }
+  .read-card.done .read-badge, .read-card.answer .read-badge { display: block; }
   .read-pinyin {
-    display: none; margin-top: 12px; font-size: clamp(18px, 4.6vw, 34px);
-    font-weight: 800; color: #E2524A; letter-spacing: .05em; line-height: 1.3;
+    display: none; margin-bottom: 10px; font-size: clamp(20px, 5vw, 38px);
+    font-weight: 800; color: #FF8A3D; letter-spacing: .05em; line-height: 1.3;
   }
-  .read-card.no .read-pinyin { display: block; }
-  .read-mark {
-    position: absolute; top: 14px; right: 16px;
-    width: clamp(44px, 10vw, 68px); height: clamp(44px, 10vw, 68px); border-radius: 50%;
-    display: none; align-items: center; justify-content: center;
-    font-size: clamp(26px, 6vw, 42px); font-weight: 900; color: #fff;
-  }
-  .read-card.ok .read-mark { display: flex; background: #34C759; box-shadow: 0 6px 16px rgba(52,199,89,.35); }
-  .read-card.no .read-mark { display: flex; background: #FF6B6B; box-shadow: 0 6px 16px rgba(255,107,107,.35); }
+  .read-card.answer .read-pinyin { display: block; }
   .read-word {
     font-size: clamp(48px, 13vw, 108px); font-weight: 900; color: #23324A;
     letter-spacing: .08em; line-height: 1.35; word-break: break-all;
   }
   .read-tip { margin-top: 14px; font-size: clamp(12px, 2.4vw, 16px); color: #9AA9C0; font-weight: 700; text-align: center; }
-  .read-tip.listening { color: #FF8A3D; }
   .read-stat { font-size: clamp(13px, 2.6vw, 17px); color: #7A8AA6; font-weight: 800; margin: 0 0 10px; }
-  .read-stat .ok { color: #22A04B; } .read-stat .no { color: #E2524A; }
+  .read-stat b { color: #2FB869; }
   .read-check { width: 100%; display: flex; gap: 12px; margin-top: clamp(12px, 2.4vw, 18px); }
   .read-btn.done { background: linear-gradient(135deg, #6FC8F5, #2E7BFF); color: #fff; box-shadow: 0 8px 18px rgba(46,123,255,.30); }
-  .read-btn.yes { background: linear-gradient(135deg, #7ED98B, #2FB869); color: #fff; }
-  .read-btn.no { background: linear-gradient(135deg, #FF9B9B, #FF6B6B); color: #fff; }
+  .read-btn.answer { background: linear-gradient(135deg, #7ED98B, #2FB869); color: #fff; box-shadow: 0 8px 18px rgba(47,184,105,.30); }
   .read-btns { width: 100%; display: flex; gap: 12px; margin-top: clamp(12px, 2.4vw, 18px); }
   .read-btn {
     flex: 1; padding: clamp(14px, 2.8vw, 20px) 0; border-radius: 26px;
@@ -640,23 +635,18 @@
   <div class="screen" id="screenRead">
     <div class="read-wrap">
       <div class="read-progress">第 <b id="readNum">1</b> / <span id="readTotal">20</span> 个</div>
-      <div class="read-stat">读对 <span class="ok" id="readOkNum">0</span> · 读错 <span class="no" id="readNoNum">0</span></div>
+      <div class="read-stat">已读完 <b id="readDoneNum">0</b> / <span id="readTotal2">20</span> 个</div>
       <div class="read-card" id="readCard">
-        <div class="read-word" id="readWord"></div>
+        <div class="read-badge" id="readBadge">已读完</div>
         <div class="read-pinyin" id="readPinyin"></div>
-        <div class="read-mark" id="readMark">✓</div>
+        <div class="read-word" id="readWord"></div>
       </div>
-      <div class="read-tip" id="readTip">自己大声读出来，读完点「我读完了」</div>
-      <div class="read-check" id="readCheck">
-        <div class="read-btn done" id="btnReadDone">✅ 我读完了</div>
-      </div>
-      <div class="read-check" id="readJudge" style="display:none">
-        <div class="read-btn yes" id="btnReadYes">✓ 读对了</div>
-        <div class="read-btn no" id="btnReadNo">✗ 读错了</div>
+      <div class="read-tip" id="readTip">自己大声读出来，读完点「读完了」</div>
+      <div class="read-check">
+        <div class="read-btn done" id="btnReadAction">✅ 读完了</div>
       </div>
       <div class="read-btns">
         <div class="read-btn prev" id="btnReadPrev">← 上一个</div>
-        <div class="read-btn next" id="btnReadNext">下一个 →</div>
       </div>
     </div>
   </div>
@@ -697,7 +687,7 @@
     '一共多少', '加数', '减数', '被减数', '和', '差', '相加', '相减', '加上', '减去'
   ];
   const READ_COUNT = 20; // 每次随机抽 20 个
-  // 读错时弹出的拼音（词级精确注音；以后加新字词时也可用下面的单字表自动拼）
+  // 点「下一个」时在汉字上方显示的拼音答案（词级精确注音；新字词可用单字表自动拼）
   const READ_PINYIN = {
     '下列': 'xià liè', '选项': 'xuǎn xiàng', '正确': 'zhèng què', '错误': 'cuò wù',
     '选择': 'xuǎn zé', '凑十法': 'còu shí fǎ', '计算': 'jì suàn', '时': 'shí',
@@ -1745,31 +1735,21 @@
     if (confirm(isRead ? '要退出认读吗？' : '要放弃这次挑战吗？')) { stopTimer(); goHome(); }
   };
 
-  /* ───── 认读项目：逐字核对，读对打勾，读错弹拼音，不计经验 ───── */
+  /* ───── 认读项目：读完了 → 下一个出拼音答案 → 继续下一个，不计经验 ───── */
   let readList = [];
-  let readResults = [];
-  let readStates = [];
+  let readStates = []; // null: 未读 | done: 已读完 | answer: 已显示拼音答案
   let readIndex = 0;
   const readCard = document.getElementById('readCard');
   const readWordEl = document.getElementById('readWord');
   const readPinyinEl = document.getElementById('readPinyin');
-  const readMarkEl = document.getElementById('readMark');
   const readNumEl = document.getElementById('readNum');
   const readTotalEl = document.getElementById('readTotal');
-  const readOkNumEl = document.getElementById('readOkNum');
-  const readNoNumEl = document.getElementById('readNoNum');
+  const readTotal2El = document.getElementById('readTotal2');
+  const readDoneNumEl = document.getElementById('readDoneNum');
   const readTipEl = document.getElementById('readTip');
-  const readCheckEl = document.getElementById('readCheck');
-  const readJudgeEl = document.getElementById('readJudge');
-  const btnReadDone = document.getElementById('btnReadDone');
+  const btnReadAction = document.getElementById('btnReadAction');
   const btnReadPrev = document.getElementById('btnReadPrev');
-  const btnReadNext = document.getElementById('btnReadNext');
 
-  function setReadResult(ok) {
-    readResults[readIndex] = ok ? 'ok' : 'no';
-    readStates[readIndex] = ok ? 'ok' : 'no';
-    renderRead();
-  }
   function renderRead() {
     const w = readList[readIndex] || '';
     const st = readStates[readIndex] || null;
@@ -1777,46 +1757,49 @@
     readPinyinEl.textContent = wordPinyin(w);
     readNumEl.textContent = readIndex + 1;
     readTotalEl.textContent = readList.length;
-    readOkNumEl.textContent = readResults.filter(r => r === 'ok').length;
-    readNoNumEl.textContent = readResults.filter(r => r === 'no').length;
-    readCard.classList.toggle('wait', st === 'wait');
-    readCard.classList.toggle('ok', st === 'ok');
-    readCard.classList.toggle('no', st === 'no');
-    readMarkEl.textContent = st === 'ok' ? '✓' : (st === 'no' ? '✗' : '');
-    if (st === 'ok') {
-      readTipEl.textContent = '读对啦！✓ 真棒，点「下一个」继续';
-    } else if (st === 'no') {
-      readTipEl.textContent = '再照着拼音读一遍吧～';
-    } else if (st === 'wait') {
-      readTipEl.textContent = '读完了吗？核对一下：读对打勾，读错看拼音';
+    readTotal2El.textContent = readList.length;
+    readDoneNumEl.textContent = readStates.filter(s => s === 'done' || s === 'answer').length;
+    readCard.classList.toggle('done', st === 'done');
+    readCard.classList.toggle('answer', st === 'answer');
+    if (st === 'answer') {
+      readTipEl.textContent = '拼音答案在上面，对照着再读一遍～';
+      btnReadAction.textContent = readIndex >= readList.length - 1 ? '换一组 ↻' : '继续下一个 →';
+      btnReadAction.className = 'read-btn answer';
+    } else if (st === 'done') {
+      readTipEl.textContent = '读完了！点「下一个」看拼音答案';
+      btnReadAction.textContent = '下一个 →';
+      btnReadAction.className = 'read-btn done';
     } else {
-      readTipEl.textContent = '自己大声读出来，读完点「我读完了」';
+      readTipEl.textContent = '自己大声读出来，读完点「读完了」';
+      btnReadAction.textContent = '✅ 读完了';
+      btnReadAction.className = 'read-btn done';
     }
-    readCheckEl.style.display = st === null ? 'flex' : 'none';
-    readJudgeEl.style.display = st === 'wait' ? 'flex' : 'none';
     btnReadPrev.classList.toggle('dim', readIndex === 0);
-    btnReadNext.textContent = readIndex >= readList.length - 1 ? '换一组 ↻' : '下一个 →';
   }
   function startRead() {
     stopTimer();
     readList = shuffle(READ_WORDS).slice(0, Math.min(READ_COUNT, READ_WORDS.length));
-    readResults = new Array(readList.length).fill(null);
     readStates = new Array(readList.length).fill(null);
     readIndex = 0;
     showScreen('read');
     renderRead();
   }
-  btnReadDone.onclick = () => {
-    readStates[readIndex] = 'wait';
-    renderRead();
+  btnReadAction.onclick = () => {
+    const st = readStates[readIndex] || null;
+    if (st === null) {
+      readStates[readIndex] = 'done';
+      renderRead();
+    } else if (st === 'done') {
+      readStates[readIndex] = 'answer';
+      renderRead();
+    } else if (readIndex < readList.length - 1) {
+      readIndex++;
+      renderRead();
+    } else {
+      startRead();
+    }
   };
-  document.getElementById('btnReadYes').onclick = () => setReadResult(true);
-  document.getElementById('btnReadNo').onclick = () => setReadResult(false);
   btnReadPrev.onclick = () => { if (readIndex > 0) { readIndex--; renderRead(); } };
-  btnReadNext.onclick = () => {
-    if (readIndex < readList.length - 1) { readIndex++; renderRead(); }
-    else startRead();
-  };
 
   /* ───── 首页三个入口 ───── */
   const btnCalc = document.getElementById('btnCalc');
